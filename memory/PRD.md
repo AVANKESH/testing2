@@ -172,7 +172,14 @@ slice on the React + FastAPI + MongoDB stack.
 - **Verified**: new `test_binance_step3.py` 18/18 + full maintained suite → **117/117 pytest green** (binance 18 + bybit 26 + migration/phase5/vault/auth/risk 73). Frontend: selector shows 3 venues, Binance switch streams spot data with no reload; Delta unaffected.
 
 ### Multi-Exchange — remaining order (public data only, one per milestone, approval between each)
-- NEXT: **CoinEx → OKX → Bybit(review)**. Private/trading + market-type selector deferred until all public feeds done.
+- NEXT: **OKX** → then **Bybit(review)**. Private/trading + market-type selector deferred until all public feeds done.
+
+### Multi-Exchange — Step 7: CoinEx (spot + perp) public data (2026-06) — COMPLETE
+- **`plugins/coinex_plugin.py`** (SPOT) + **`plugins/coinexfutures_plugin.py`** (USDT-M PERP), CoinEx v2 API (`api.coinex.com/v2/{spot,futures}/*`): market / ticker / depth / deals / kline; futures adds `futures/funding-rate` for funding + next-funding-time, and mark/index/OI from the futures ticker (`mark_price`, `index_price`, `open_interest_volume`). Map BTCUSD↔BTCUSDT. Uses shared `simfeed` fallback.
+- **REAL data** (pod not geo-blocked): CoinEx Futures verified live — mark/index/OI/funding + ticking countdown. 9 venues total now.
+- **Verified**: `test_coinex_step7.py` (25) + full suite → **200/200 pytest green**. Frontend selector shows **9 LIVE venues**; CoinEx Futures streams live perp data. Delta intact.
+- Note: "real" ETH in this env ≈ $1,914 (Delta/KuCoin/CoinEx agree); SIM-only venues (Binance/Bybit here) show a higher stale seed — expected, sim vs real.
+
 
 ### Multi-Exchange — Steps 5 & 6: KuCoin (spot + perp) + HTX (spot) public data (2026-06) — COMPLETE
 - **New `exchanges/simfeed.py`** — shared simulated-feed helpers (ticker/orderbook/trades/candles, perp flag) so new plugins stay DRY; existing plugins untouched.
