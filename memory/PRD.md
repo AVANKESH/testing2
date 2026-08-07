@@ -155,5 +155,16 @@ slice on the React + FastAPI + MongoDB stack.
 - Delta = real public data; Bybit = SIMULATED (`bybit-sim`) due to pod CloudFront geo-block; LIVE broker order placement remains real-but-UNTESTED (needs user vault keys + MFA).
 
 ## Next roadmap (awaiting user approval before starting — project rule: ask before each new exchange/phase)
-- Multi-Exchange Step 3: **Binance** public-data plugin (then KuCoin, HTX, CoinEx, OKX — one plugin each), followed by UI exchange switcher + per-venue private/trading.
-- OR Phase 7 Professional Risk Management (real-time risk dashboard, drawdown protection, exposure limits).
+
+### Institutional-grade UI upgrade — MILESTONE 1: Exchange Selector (2026-06) — COMPLETE
+- **Frontend-only, additive, zero backend change.** Backend already supported per-exchange REST (`?exchange=`) + WS (composite `exchange:symbol` keys). Trading Engine / Interactive Chart Trading / Vault / Login untouched (requirement met).
+- **New `context/ExchangeContext.jsx`**: fetches `/api/market/exchanges`, holds the active venue, and calls `setApiExchange()` so REST calls follow the selector immediately.
+- **`lib/api.js`**: market endpoints (products/ticker/orderbook/trades/candles) now append `?exchange=`; added `api.exchanges()`. Module-level `setApiExchange/getApiExchange`. Trading endpoints unchanged (paper engine is exchange-agnostic).
+- **`context/MarketStream.jsx`**: store re-keyed by `exchange:symbol`; `useMarketData`/`useMarketMany` read the active exchange and resubscribe on switch; WS ping/pong latency; separate status context (`useWsStatus`) so latency ticks don't re-render data panels. Reconnect resubscribes grouped by exchange.
+- **New `components/terminal/ExchangeBar.jsx`** (header): professional exchange dropdown (venues from backend, active-venue + capabilities shown) + live status pills — **WS** (connected + RTT ms), **REST** (`/api/health` latency, green/yellow/red tiers), **DATA** (LIVE vs SIM, seeded instantly from a REST ticker). `PriceChart` candle+product loads are now exchange-aware.
+- **Verified**: iteration_18 frontend 100%, no bugs, retest_needed=false. Delta↔Bybit switch updates chart/watchlist/DOM/tape with NO page reload; paper-trade regression (BUY 0.01 → position → close) intact; all nav dialogs open. Delta=real, Bybit=SIM (pod geo-block, expected).
+
+### Remaining institutional-UI milestones (Phases A–K from user spec — one at a time, test + approval between each)
+- Phase I (backend): add public-data plugins one per milestone — **Binance → Binance Futures → OKX → KuCoin → HTX → CoinEx** (each auto-appears in the selector).
+- Phase B: Market-type selector (Spot / Futures / Perp / Delivery). Phase C: full professional header (latency/health already done; add market/timeframe/last-sync/theme toggle/notifications).
+- Phase D: real-time Account Dashboard (margin, funding countdown, ROI, liquidation, risk level). Phase E: pro order panel (cross/isolated, hedge mode, liq-price preview, fees). Phase F: Exchange Health Monitor module. Phase G: Workspace Manager (dockable/floating/resizable, persisted). Phase H: nav (Scanner/Alerts/News). Phase J/K: virtualization, perf, polish, a11y.

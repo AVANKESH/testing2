@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useExchange, metaFor } from "@/context/ExchangeContext";
 import { useWsStatus } from "@/context/MarketStream";
+import { api } from "@/lib/api";
 import {
   CaretDown, Broadcast, WifiSlash, Lightning, CircleNotch, Check, Pulse,
 } from "@phosphor-icons/react";
@@ -34,7 +35,22 @@ export default function ExchangeBar({ dataSource }) {
   const { wsConnected, wsLatency } = useWsStatus();
   const [open, setOpen] = useState(false);
   const [rest, setRest] = useState({ ms: null, ok: null });
+  const [seedSrc, setSeedSrc] = useState(null);
   const boxRef = useRef(null);
+
+  // seed the DATA pill immediately from a REST ticker so it reads LIVE/SIM before the
+  // first WS frame arrives; re-seeds whenever the active exchange changes.
+  useEffect(() => {
+    let alive = true;
+    setSeedSrc(null);
+    (async () => {
+      try {
+        const { data } = await api.ticker("BTCUSD");
+        if (alive) setSeedSrc(data?.source || null);
+      } catch {}
+    })();
+    return () => { alive = false; };
+  }, [exchange]);
 
   // close dropdown on outside click
   useEffect(() => {
@@ -64,7 +80,8 @@ export default function ExchangeBar({ dataSource }) {
   const meta = metaFor(exchange);
   const restTier = tier(rest.ms);
   const wsTier = wsConnected ? tier(wsLatency) : { cls: "text-sell", dot: "bg-sell" };
-  const isSim = typeof dataSource === "string" && dataSource.endsWith("-sim");
+  const effSrc = dataSource || seedSrc;
+  const isSim = typeof effSrc === "string" && effSrc.endsWith("-sim");
 
   return (
     <div className="flex items-center gap-2 mono text-[11px]" data-testid="exchange-bar">
@@ -149,8 +166,8 @@ export default function ExchangeBar({ dataSource }) {
         testid="data-source"
         Icon={Pulse}
         label="DATA"
-        value={dataSource ? (isSim ? "SIM" : "LIVE") : "—"}
-        cls={dataSource ? (isSim ? "text-warn" : "text-buy") : "text-txtmuted"}
+        value={effSrc ? (isSim ? "SIM" : "LIVE") : "—"}
+        cls={effSrc ? (isSim ? "text-warn" : "text-buy") : "text-txtmuted"}
         title={isSim ? "Simulated feed (venue unreachable from this region)" : "Live market data feed"}
       />
     </div>
