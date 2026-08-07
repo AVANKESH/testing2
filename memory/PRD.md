@@ -172,7 +172,16 @@ slice on the React + FastAPI + MongoDB stack.
 - **Verified**: new `test_binance_step3.py` 18/18 + full maintained suite → **117/117 pytest green** (binance 18 + bybit 26 + migration/phase5/vault/auth/risk 73). Frontend: selector shows 3 venues, Binance switch streams spot data with no reload; Delta unaffected.
 
 ### Multi-Exchange — remaining order (public data only, one per milestone, approval between each)
-- NEXT: **KuCoin** → then **HTX → CoinEx → OKX → Bybit(review)**. Private/trading + market-type selector deferred until all public feeds done.
+- NEXT: **CoinEx → OKX → Bybit(review)**. Private/trading + market-type selector deferred until all public feeds done.
+
+### Multi-Exchange — Steps 5 & 6: KuCoin (spot + perp) + HTX (spot) public data (2026-06) — COMPLETE
+- **New `exchanges/simfeed.py`** — shared simulated-feed helpers (ticker/orderbook/trades/candles, perp flag) so new plugins stay DRY; existing plugins untouched.
+- **`plugins/kucoin_plugin.py`** (SPOT, `api.kucoin.com`): symbols / market/stats / orderbook level2_20|100 / histories / candles. Map BTCUSD↔BTC-USDT. Spot → funding/OI None.
+- **`plugins/kucoinfutures_plugin.py`** (USDT-M PERP, `api-futures.kucoin.com`): contracts/{sym} (one call → mark/index/funding/OI/price/next-funding), level2 depth, trade/history, kline/query (bounded `from`/`to` for reliability). Map BTCUSD↔**XBT**USDTM (BTC→XBT quirk). Real funding countdown.
+- **`plugins/htx_plugin.py`** (SPOT, `api.huobi.pro`): common/symbols / detail/merged / depth step0 / history/trade (nested flatten) / history/kline. Map BTCUSD↔btcusdt. Spot → funding/OI None.
+- **REAL data**: this pod is NOT geo-blocked from KuCoin or HTX — all three serve **live** data (KuCoin Futures: real mark/index/OI ~20M/funding + countdown). Sim fallback still present per-endpoint.
+- **Verified**: `test_kucoin_step5.py` (25) + `test_htx_step6.py` (16) = 41, and full suite **176/176 pytest green**. Frontend: selector now **7 LIVE venues**; KuCoin Futures streams live perp data + ticking countdown; Delta intact. No Trading Engine / Unified Model changes beyond the additive `next_funding_time`.
+
 
 ### Multi-Exchange — Step 4: Binance USDT-M Futures + header Funding Countdown (2026-06) — COMPLETE
 - **New `plugins/binancefutures_plugin.py`** — Binance USDT-M perp public REST (`fapi.binance.com /fapi/v1/*`: exchangeInfo / ticker/24hr / premiumIndex / openInterest / depth / trades / klines). Real **mark_price, index_price, funding_rate, open_interest, next_funding_time** (premiumIndex `nextFundingTime`). Symbol map BTCUSD↔BTCUSDT perp. Sim fallback `binancefutures-sim`. ticker() gathers the 3 endpoints concurrently.
