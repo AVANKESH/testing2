@@ -172,7 +172,14 @@ slice on the React + FastAPI + MongoDB stack.
 - **Verified**: new `test_binance_step3.py` 18/18 + full maintained suite → **117/117 pytest green** (binance 18 + bybit 26 + migration/phase5/vault/auth/risk 73). Frontend: selector shows 3 venues, Binance switch streams spot data with no reload; Delta unaffected.
 
 ### Multi-Exchange — remaining order (public data only, one per milestone, approval between each)
-- NEXT: **Binance Futures** (USDT-M perp — real funding rate + open interest) → then **KuCoin → HTX → CoinEx → OKX → Bybit(review)**. Private/trading + market-type selector deferred until all public feeds done.
+- NEXT: **KuCoin** → then **HTX → CoinEx → OKX → Bybit(review)**. Private/trading + market-type selector deferred until all public feeds done.
+
+### Multi-Exchange — Step 4: Binance USDT-M Futures + header Funding Countdown (2026-06) — COMPLETE
+- **New `plugins/binancefutures_plugin.py`** — Binance USDT-M perp public REST (`fapi.binance.com /fapi/v1/*`: exchangeInfo / ticker/24hr / premiumIndex / openInterest / depth / trades / klines). Real **mark_price, index_price, funding_rate, open_interest, next_funding_time** (premiumIndex `nextFundingTime`). Symbol map BTCUSD↔BTCUSDT perp. Sim fallback `binancefutures-sim`. ticker() gathers the 3 endpoints concurrently.
+- **Unified model extended (additive)**: `unified.ticker` now carries `next_funding_time` (None where unavailable — Delta/Binance-spot). Bybit plugin also emits it now (real + sim).
+- **Header (`Terminal.jsx`)**: live **Funding Countdown** (`FundingCountdown`, isolated 1s ticker, HH:MM:SS, warn <5min) beside existing OI + Funding; layout preserved, streams via existing WS.
+- **Verified**: new `test_binancefutures_step4.py` 20/20 + full suite → **135/135 pytest green**. Frontend: 4 venues; Binance Futures streams live perp data + countdown ticks; Delta + Binance-spot intact.
+- **Env note**: pod geo-blocked (fapi 451) → `binancefutures-sim`; real data in allowed region. First switch right after a backend restart may blank ~1s (cold producer); warm it's instant.
 
 ### Remaining institutional-UI milestones (Phases A–K from user spec — one at a time, test + approval between each)
 - Phase B: Market-type selector (Spot / Futures / Perp / Delivery). Phase C: full professional header (latency/health already done; add market/timeframe/last-sync/theme toggle/notifications).

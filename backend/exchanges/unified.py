@@ -9,7 +9,7 @@ Schemas
 -------
 product   : {symbol, description, contract_type, tick_size, underlying}
 ticker    : {source, symbol, price, change, high, low, volume, mark_price,
-             index_price, oi, funding_rate, ts}
+             index_price, oi, funding_rate, next_funding_time, ts}
 orderbook : {source, symbol, bids:[[price,size]...], asks:[[price,size]...], ts}
 trades    : {source, symbol, trades:[{price, size, side, ts}...]}
 candles   : {source, symbol, resolution, candles:[{time,open,high,low,close,volume}...]}
@@ -29,6 +29,7 @@ def ticker(source, symbol, price, **kw):
         "mark_price": price if kw.get("mark_price") is None else kw.get("mark_price"),
         "index_price": kw.get("index_price"),
         "oi": kw.get("oi"), "funding_rate": kw.get("funding_rate"),
+        "next_funding_time": kw.get("next_funding_time"),
         "ts": kw.get("ts") or now_iso(),
     }
 

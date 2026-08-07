@@ -113,7 +113,8 @@ class BybitPlugin(ExchangePlugin):
                         mark_price=_fnum(r.get("markPrice")) or price,
                         index_price=_fnum(r.get("indexPrice")),
                         oi=_fnum(r.get("openInterest")),
-                        funding_rate=_fnum(r.get("fundingRate")))
+                        funding_rate=_fnum(r.get("fundingRate")),
+                        next_funding_time=int(_fnum(r.get("nextFundingTime"))) if _fnum(r.get("nextFundingTime")) else None)
         except Exception:
             pass
         return self._sim_ticker(canon)
@@ -174,6 +175,7 @@ class BybitPlugin(ExchangePlugin):
                 "index_price": round(price * (1 + random.uniform(-0.0004, 0.0004)), 4),
                 "oi": round(random.uniform(1_000_000, 40_000_000), 0),
                 "funding_rate": round(random.uniform(-0.0005, 0.0005), 6),
+                "next_funding_time": int((time.time() - (time.time() % 28800) + 28800) * 1000),
                 "ts": unified.now_iso()}
 
     def _sim_orderbook(self, symbol, depth):

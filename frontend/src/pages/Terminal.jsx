@@ -28,6 +28,27 @@ function Stat({ label, value, cls = "text-white" }) {
   );
 }
 
+function fmtCountdown(ms) {
+  if (ms == null) return null;
+  let s = Math.max(0, Math.floor((ms - Date.now()) / 1000));
+  const h = Math.floor(s / 3600); s -= h * 3600;
+  const m = Math.floor(s / 60); s -= m * 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(h)}:${pad(m)}:${pad(s)}`;
+}
+
+// Isolated 1s ticker so the funding countdown doesn't re-render the whole terminal.
+function FundingCountdown({ nextFundingTime }) {
+  const [, setNow] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const cd = nextFundingTime ? fmtCountdown(nextFundingTime) : null;
+  const urgent = nextFundingTime && nextFundingTime - Date.now() < 5 * 60 * 1000;
+  return <Stat label="Funding In" value={cd || "—"} cls={cd ? (urgent ? "text-warn" : "text-txtsec") : "text-txtmuted"} />;
+}
+
 function TerminalInner() {
   const { user, logout, refresh: refreshUser } = useAuth();
   const [symbol, setSymbol] = useState("BTCUSD");
@@ -99,6 +120,7 @@ function TerminalInner() {
             <Stat label="Index" value={fmtPrice(ticker?.index_price)} cls="text-txtsec" />
             <Stat label="OI" value={ticker?.oi ? fmt(ticker.oi, 0) : "—"} cls="text-txtsec" />
             <Stat label="Funding" value={funding != null ? `${(funding * 100).toFixed(4)}%` : "—"} cls={funding >= 0 ? "text-buy" : "text-sell"} />
+            <FundingCountdown nextFundingTime={ticker?.next_funding_time} />
             <Stat label="CVD" value={ticker?.cvd != null ? fmt(ticker.cvd, 1) : "—"} cls={(ticker?.cvd ?? 0) >= 0 ? "text-buy" : "text-sell"} />
           </div>
           <div className="hidden md:flex items-center gap-3 mono text-[11px]">
