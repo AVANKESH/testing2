@@ -49,7 +49,7 @@ class TestExchangesRegistry:
         body = r.json()
         assert body["default"] == "delta"
         codes = {x["code"] for x in body["exchanges"]}
-        assert codes == {"bybit", "delta"}, f"expected [bybit, delta], got {codes}"
+        assert {"bybit", "delta"} <= codes, f"expected bybit+delta present, got {codes}"
         by = next(x for x in body["exchanges"] if x["code"] == "bybit")
         caps = by["capabilities"]
         assert caps["public_data"] is True

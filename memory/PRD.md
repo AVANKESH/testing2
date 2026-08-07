@@ -164,7 +164,16 @@ slice on the React + FastAPI + MongoDB stack.
 - **New `components/terminal/ExchangeBar.jsx`** (header): professional exchange dropdown (venues from backend, active-venue + capabilities shown) + live status pills — **WS** (connected + RTT ms), **REST** (`/api/health` latency, green/yellow/red tiers), **DATA** (LIVE vs SIM, seeded instantly from a REST ticker). `PriceChart` candle+product loads are now exchange-aware.
 - **Verified**: iteration_18 frontend 100%, no bugs, retest_needed=false. Delta↔Bybit switch updates chart/watchlist/DOM/tape with NO page reload; paper-trade regression (BUY 0.01 → position → close) intact; all nav dialogs open. Delta=real, Bybit=SIM (pod geo-block, expected).
 
+### Multi-Exchange — Step 3: Binance SPOT public data (2026-06) — COMPLETE
+- **New `plugins/binance_plugin.py`** — Binance SPOT public REST (`api.binance.com /api/v3/*`: exchangeInfo / ticker/24hr / depth / trades / klines) normalized to the unified model. Symbol map canonical BTCUSD ↔ native BTCUSDT (USDT spot). Trade side from `isBuyerMaker`. Spot has no funding/OI → `funding_rate`/`oi` = None (uniform shape preserved; header shows "—"). Public-data-only caps (no auth/keys/trading — deferred). Simulated fallback (`source="binance-sim"`) on outage/geo-block.
+- **Auto-wired**: plugin auto-registers via `registry.discover()`, auto-appears in `/api/market/exchanges` and the frontend Exchange Selector (now 3 venues). WS hub streams `binance:{symbol}` with no hub change. **Zero change to Trading Engine / Unified Model / Exchange Manager** — pure adapter addition.
+- **Environment note**: this pod is geo-blocked from Binance (HTTP **451**), so Binance returns shape-valid SIMULATED data (`binance-sim`); real V3 data would flow in an allowed region. Delta remains REAL.
+- Fixed one stale over-strict assertion in `test_bybit_step2.py` (exact `codes == {bybit,delta}` → subset `{bybit,delta} <= codes`) so the suite is forward-compatible as venues are added.
+- **Verified**: new `test_binance_step3.py` 18/18 + full maintained suite → **117/117 pytest green** (binance 18 + bybit 26 + migration/phase5/vault/auth/risk 73). Frontend: selector shows 3 venues, Binance switch streams spot data with no reload; Delta unaffected.
+
+### Multi-Exchange — remaining order (public data only, one per milestone, approval between each)
+- NEXT: **Binance Futures** (USDT-M perp — real funding rate + open interest) → then **KuCoin → HTX → CoinEx → OKX → Bybit(review)**. Private/trading + market-type selector deferred until all public feeds done.
+
 ### Remaining institutional-UI milestones (Phases A–K from user spec — one at a time, test + approval between each)
-- Phase I (backend): add public-data plugins one per milestone — **Binance → Binance Futures → OKX → KuCoin → HTX → CoinEx** (each auto-appears in the selector).
 - Phase B: Market-type selector (Spot / Futures / Perp / Delivery). Phase C: full professional header (latency/health already done; add market/timeframe/last-sync/theme toggle/notifications).
 - Phase D: real-time Account Dashboard (margin, funding countdown, ROI, liquidation, risk level). Phase E: pro order panel (cross/isolated, hedge mode, liq-price preview, fees). Phase F: Exchange Health Monitor module. Phase G: Workspace Manager (dockable/floating/resizable, persisted). Phase H: nav (Scanner/Alerts/News). Phase J/K: virtualization, perf, polish, a11y.
