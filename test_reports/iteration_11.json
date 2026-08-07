@@ -1,0 +1,24 @@
+{
+  "summary": "Re-verified iteration_10 CRITICAL brute-force lockout fix + new MFA-failure counting + mfa_pending_enc stripping. Extended /app/backend/tests/test_vault_auth_livegate.py from 12 to 15 tests. All 15/15 pass. The 6th wrong-password attempt now correctly returns 429 (was 500 due to tz-naive vs tz-aware datetime compare). Subsequent attempts within the lockout window also return 429 (tz-safe read confirmed). Wrong-MFA attempts now count toward lockout (5x401 -> 429 on 6th). No password_hash / mfa_secret_enc / mfa_pending_enc leakage in register, /me (even after MFA setup), or login responses. All existing flows (register/login/refresh/logout, MFA setup/enable/disable, vault add/list/test/revoke/audit + AES-256-GCM envelope check, paper->live gates: no-key 400, key+no-MFA 403, kill-switch pre-empts, paper unaffected) still pass.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_vault_auth_livegate.py",
+    "/app/test_reports/pytest/vault_auth_livegate.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "auth_routes.py _is_locked() correctly normalizes tz-naive BSON datetimes to UTC before comparing to datetime.now(timezone.utc) — root cause of iteration_10 500 bug is fixed.",
+    "_register_failed_attempt() is now shared between wrong-password AND wrong-MFA paths, closing the MFA brute-force gap.",
+    "deps.serialize() strips password_hash, mfa_secret_enc, and mfa_pending_enc uniformly — confirmed no leakage across register/login/me endpoints.",
+    "Minor nit (not blocking): failed-attempt counter is not reset on successful password entry that then fails MFA — a mix of wrong-pw and wrong-mfa attempts still aggregates against the same identifier, which is intentional and correct for brute-force defense."
+  ],
+  "updated_files": ["/app/backend/tests/test_vault_auth_livegate.py"],
+  "success_rate": {"backend": "100% (15/15)", "frontend": "skipped"},
+  "test_credentials": "Owner: owner@quantdesk.io / QuantDesk!2026 (MFA disabled). Throwaway users generated per test with uuid.",
+  "seed_data_creation": "None persistent. Test-suite creates ephemeral users prefixed with locktest/mfatest/vaulttest/livegate/locktz/leaktest/mfalock via uuid.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Auth+Vault+Live-gate security surface is fully green (15/15). The critical tz-aware datetime fix in auth_routes._is_locked() and shared _register_failed_attempt() for MFA-path are validated. Safe to proceed to enabling live-trading UX (kill-switch guard, live-mode confirm modal, key-rotation UX). Frontend has not been re-tested in this iteration per request.",
+  "rca of the issue": "Iteration_10 bug: MongoDB via Motor returns BSON datetime as tz-naive Python datetime; comparing `locked_until > datetime.now(timezone.utc)` raised TypeError, causing 500 on the 6th attempt and effectively disabling lockout. Fix: _is_locked() normalizes lu.tzinfo=None to UTC before comparison. Also stored value is written with timezone.utc, so read-side normalization is defensive. Verified with 6+3 additional post-lockout attempts all returning 429."
+}

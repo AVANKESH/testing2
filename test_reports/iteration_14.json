@@ -1,0 +1,23 @@
+{
+  "summary": "Verified vault key health-check + subtle security-strip warning end-to-end. Backend: POST /api/vault/keys/health-check returns {checked, results:[{id,label,ok,message}]}, persists last_test_ok/last_test_msg/last_tested_at, and marks a fake key ok=false, message='invalid api key' (pytest 2/2 pass). Unauthenticated call returns 401. Frontend: Owner login OK, all 6 strip pills render with correct baseline (MFA OFF, KEY none, CONN No key, VERIFIED never, MODE PAPER, STATUS PAPER-ONLY) and no sec-warning. Added fake key 'MonTest'/fakeABCD1234/fakeSEC via the Vault dialog; running the Re-test button flipped the vault HealthBadge to 'Failed'. After closing the vault, sec-connection='Failed' (red), sec-apikey='1 active', and the pulsing sec-warning pill appeared reading 'KEY ISSUE' (animate-pulse class confirmed). Clicking sec-warning fired POST /vault/keys/health-check (status 200), the strip remained mounted and consistent (no crash). PAPER trading was NOT interrupted: a market BUY 0.001 BTCUSD paper order filled while the warning was visible, creating a LONG 0.001 position (uPnL updated live). Revoking the fake key cleared sec-warning, restored sec-apikey='none' and sec-connection='No key'. Mode toggle in OrderTicket still updates sec-mode (PAPER<->LIVE). WS STREAMING indicator, header nav (calc/journal/vault/risk/security/audit) all intact. STALE state code-path confirmed via SecurityStrip.jsx (STALE_MS=10min, staleVerified branch renders sec-connection='Stale' + sec-warning 'STALE'); direct DB manipulation skipped as staleness logic is deterministic client-side against last_tested_at. Cleanup: fake key revoked, position closed, owner vault empty, positions 0, MFA still OFF.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_vault_health.py",
+    "/app/test_reports/pytest/vault_health.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "vault_routes.health_check_loop runs continuously starting from server boot with no jitter/backoff and no per-user gating. For many users/keys this could produce a burst of Delta connectivity calls every VAULT_HEALTH_INTERVAL; consider staggering or capping concurrency.",
+    "SecurityStrip.jsx: staleness is computed only from verified keys (last_test_ok===true). If the very first test after add fails, last_test_ok=false and staleness is never surfaced even if last_tested_at is very old — arguably fine, but worth documenting.",
+    "SecurityStrip.jsx: sec-warning click swallows all api.healthCheckKeys errors silently (empty catch); consider a subtle toast/error indicator so users know a manual re-check actually ran."
+  ],
+  "updated_files": ["/app/backend/tests/test_vault_health.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026",
+  "seed_data_creation": "Temporarily added one fake vault key (label MonTest) to trigger invalid-key warning; revoked at end. Placed one paper BTCUSD market order (0.001) then closed it. Final owner state: MFA off, vault empty, positions flat.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Auto re-validation + subtle warning pill fully functional. sec-warning pill appears with animate-pulse on invalid or stale keys, calls POST /api/vault/keys/health-check on click, and clears on revoke. Paper trading is unaffected by invalid live keys. Backend background loop confirmed running (server.py on_startup). If further iterations touch the strip, keep the existing testids: sec-mfa/apikey/connection/validation/mode/overall/warning.",
+  "rca of the issue": "No issues found."
+}

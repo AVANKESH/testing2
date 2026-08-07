@@ -1,0 +1,32 @@
+{
+  "summary": "Completion verification for Phase 5 (Advanced Paper Trading Order Engine) + Phase 6.5 (Interactive Chart Trading) prior to Phase 7. Extended /app/backend/tests/test_phase5_6.py from 19 -> 29 pytest cases, adding: market-order+position, marketable limit fills, stop-market rests with trigger, stop-limit rests with trigger+price, bracket entry+TP+SL (group_id + reduce_only children, activated to WORKING after entry fill), OCO pair sharing group_id (limit + stop_market), trailing_stop accepted with trail_offset, idempotency (duplicate client_order_id -> 409), position-size calc (qty/notional/risk_per_unit/r_multiple), partial-close fraction=0.5. All 29 tests PASS (post_only reject, TIF IOC/FOK cancel, GTC rests, smart-validation buy/sell stop side + fat-finger 3x/1/3 + long-TP-below/SL-above + reduce_only without/same-side, PATCH modify+fat-finger+404, cancel-all, reverse, MAX_NOTIONAL + KILL_SWITCH regression). Frontend E2E on public preview URL: owner login -> terminal chart loaded -> WS STREAMING; chart toolbar testids all present (chart-qty, chart-buy, chart-sell, chart-flatten, chart-reverse, chart-cancelall, chart-canvas); chart-buy with qty=0.01 opens BTCUSD long position (qty=0.01 confirmed via /api/trading/positions); left-click on canvas creates 'pick 65076.63' preview label AND populates Limit Price ticket input; right-click context menu (chart-context-menu) renders with @price, Buy/Sell Market (0.01), Set price in ticket, Close 25/50/75/100%, Reverse position, Cancel all orders; chart-reverse flips long -> short (verified via API); chart-flatten closes to empty positions; chart-cancelall fires cancel-all endpoint (Orders cancelled toast shown). Cleanup: BTCUSD flat, no resting orders, risk relaxed with kill_switch=false.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "OrderTicket (Limit price populated by chart click)", "issues": ["Chart-picked price still writes full float precision (e.g. 65076.63 is fine here but earlier reproducers showed 10+ decimals). Prior nit from iteration_4 - not blocking Phase 7."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_phase5_6.py",
+    "/app/test_reports/pytest/phase5_6_v2.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "engine.fill_order still lacks a WORKING->FILLED atomic gate; a race between the engine trigger loop and the paper POST /orders synchronous fill_order path could double-settle a marketable limit. Wrap in atomic updateOne({_id, status:'WORKING'}, {$set:{status:'FILLED'}}) and no-op if not matched.",
+    "cancel_all does not cascade by group_id; when a bracket 'entry' is cancelled via cancel-all its HELD tp/sl children remain HELD -> dead rows. Cancel by group_id in the same query.",
+    "modify_order allows shrinking qty on a PARTIAL order below already-filled qty (no guard).",
+    "OrderIn.tif / OrderIn.mode should be Literal[...] so bad values 400 at Pydantic instead of silently defaulting.",
+    "OCO placement returns {order: <first>, group: gid} -- consumers must query /orders to discover the sibling. Consider returning {orders:[limit, stop_market], group_id:gid} for a friendlier contract.",
+    "GET /api/trading/orders does not honor a ?status=WORKING filter (returns all orders); either implement the filter or document the query params.",
+    "trading_routes.py at 475 lines is over the split threshold - extract validation.py + risk.py + brackets.py."
+  ],
+  "updated_files": ["/app/backend/tests/test_phase5_6.py"],
+  "success_rate": {"backend": "100% (29/29)", "frontend": "100% (all Phase 6.5 chart flows verified)"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026 (frontend). Backend tests register fresh throwaway p5_*@quantdesk.io users per module.",
+  "seed_data_creation": "None persistent. After each run BTCUSD is flat, all resting orders cancelled, risk relaxed (kill_switch=false).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Phase 5 (all order types + lifecycle + risk gates) and Phase 6.5 (interactive chart trading) are green. Safe to proceed with Phase 7. Regression command: pytest backend/tests/test_phase5_6.py -v (29 tests, ~7s under loadscope). Frontend chart testids: chart-qty, chart-buy, chart-sell, chart-flatten, chart-reverse, chart-cancelall, chart-canvas, chart-context-menu. Note orders GET does not honor ?status filter; use client-side filter. OCO POST returns {order, group} not {orders:[]}; query /orders by group_id to see both children."
+}

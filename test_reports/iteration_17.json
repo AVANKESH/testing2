@@ -1,0 +1,37 @@
+{
+  "summary": "Step 2 (Bybit public data + exchange-aware WS hub) tested end-to-end. New suite test_bybit_step2.py: 26/26 pass. Full maintained regression suite: 73/73 pass (test_exchange_manager_migration + test_phase5_6 + test_phase5_hardening + test_vault_health + test_vault_auth_livegate + test_risk_partial_update). Grand total 99/99. Verified: (a) /api/market/exchanges lists exactly [bybit, delta] with default=delta and correct caps for bybit (public_data:true, private_trading:false, websocket:true); (b) Unknown exchange -> HTTP 400; (c) Bybit REST unified shapes for BTCUSD/ETHUSD/SOLUSD across ticker/orderbook/trades(lowercase side)/candles(ascending, count matches)/products(majors-first, canonical BTCUSD first) — source='bybit-sim' as expected under CloudFront geo-block; (d) Symbol mapping idempotent — BTCUSD and BTCUSDT both echo canonical BTCUSD; (e) WebSocket streaming for bybit: snapshot+ticker+orderbook+trades all carry exchange='bybit', ticker data source='bybit-sim' with cvd+imbalance computed; (f) DELTA REGRESSION: no-exchange and ?exchange=delta both return source=delta, WS default streams delta as before, paper market BUY BTCUSD 0.01 fills, opens a position, and flatten closes it. Frontend terminal smoke: signed in as owner, WS STREAMING pill lit, SRC: DELTA, watchlist (BTC/ETH/SOL/XRP/BNB/AVAX/LINK/DOGE) streaming, chart + L2 DOM ladder + Time & Sales + Order Entry all render. No blank screen, no JS errors from WS/hub changes (only 2x expected pre-login /auth/me 401s).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Time & Sales panel", "issues": ["Every trade row shows 'Invalid Date' under the timestamp column. Likely a client-side new Date(trade.ts) issue where ts is a number in seconds (or a non-ISO string) rather than ms/ISO. Pre-existing look-and-feel issue; not a Step 2 regression, but worth fixing since ticker.ts is now unified ISO across plugins."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_bybit_step2.py",
+    "/app/test_reports/pytest/bybit_step2_iter17.xml",
+    "/app/test_reports/pytest/maintained_iter17.xml"
+  ],
+  "action_items": [
+    "(nit) Time & Sales renders 'Invalid Date' for every row — inspect frontend timestamp parser (likely expects ms epoch or ISO but is getting seconds/other). Not blocking.",
+    "(nit, from iter16, still applies) exchanges/manager.py::_call retries on 4xx exceptions; consider distinguishing 4xx (no retry) vs 5xx/timeouts and propagating original HTTP status via ExchangeError.status_code."
+  ],
+  "critical_code_review_comments": [
+    "bybit_plugin.py::products() passes {status, limit, cursor} into _get which unconditionally injects category=linear. All Bybit V5 params are passed as-is — good. Fallback path builds shape-valid canonical products from delta._SEED_PRICES so majors-first ordering is naturally preserved. Solid.",
+    "bybit_plugin.py::to_native('BTCUSDT') returns 'BTCUSDT' correctly; to_canonical('BTCUSDT') strips trailing T -> 'BTCUSD'. Note to_canonical is naive: it strips ANY trailing 'T' so a hypothetical native ending in 'T' but not 'USDT' (e.g. some obscure symbol) would be miscanonicalized. Currently harmless because manager passes only after to_native and Bybit linears always end in USDT — but a stricter `endswith('USDT')` check would be safer.",
+    "market_hub.py::price(symbol, exchange=DEFAULT_CODE) returns t.get('mark_price') or t.get('price') — same 'or' vs 'is None' falsy-guard flagged in iter16 for unified.ticker. In practice mark_price is never 0 for a real market, but tightening to `t.get('mark_price') if t.get('mark_price') is not None else t.get('price')` would be more correct.",
+    "market_hub.py: producer sleep is fixed at POLL_INTERVAL=0.8s per (exchange, symbol). With N clients subscribed to many symbols on both exchanges, each key runs its own poll loop; two producers on the same manager will double the REST QPS. RateLimiter (20 rps bybit / 40 rps delta) has ample headroom for today, but with 20+ symbols x 3 endpoints x 2 exchanges = 120 requests / 0.8s = 150 rps this becomes a limit. Consider consolidating multi-symbol pulls per exchange when Bybit private/live is added.",
+    "ws_gateway.py::unsubscribe calls hub.release unconditionally on connection close, decrementing refcount — good — but hub._producer task itself is never cancelled when refcount hits 0 (only on hub.stop()). Producers therefore keep running (and consuming REST budget) after all clients unsubscribe. Not a Step 2 regression (same pattern pre-existed for delta), but with bybit adding a second producer per symbol it doubles the idle cost. Recommend refcount-based task cancellation in hub.release.",
+    "ws_gateway.py::forward_redis's Cookie-header path: cookie auth works via websocket.cookies.get('access_token') — verified in tests. Good.",
+    "manager.py: message says 'bybit' or 'delta' as ExchangeError.exchange but there is still no status_code attached; frontend/API responses on plugin failure will still be generic 500 (as flagged in iter16)."
+  ],
+  "updated_files": ["/app/backend/tests/test_bybit_step2.py"],
+  "success_rate": {"backend": "100% (26/26 new + 73/73 maintained = 99/99)", "frontend": "100% (terminal renders, WS STREAMING pill, DELTA source, chart+DOM+watchlist+order entry all functional; no console errors from hub/WS changes)"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026 — MFA left DISABLED (verified). Kill-switch disarmed for trading tests then position flattened; owner left flat.",
+  "seed_data_creation": "Ephemeral: 1 paper BTCUSD 0.01 market BUY opened and immediately closed within test_paper_market_buy_and_flatten. Nothing left over.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "test_bybit_step2.py is the Step 2 regression bundle (26 tests, ~16s). Combine with the 5 maintained suites + test_exchange_manager_migration.py for the full backend gate (99 tests, ~50s). Bybit responses are source='bybit-sim' inside this pod (CloudFront geo-block) — the tests accept {bybit, bybit-sim} so they will also pass in a region where Bybit is reachable. When Step 3 adds a UI exchange switcher, extend the WS tests to cover switching subscribe(bybit) -> unsubscribe -> subscribe(delta) on the same connection. The Time & Sales 'Invalid Date' rendering issue is present but pre-existing and unrelated to the exchange manager work.",
+  "rca of the issue": "N/A — no Step 2 bugs. Bybit shape-valid simulation is expected pod behavior per the request note (geo-block)."
+}

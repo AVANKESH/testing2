@@ -1,0 +1,37 @@
+{
+  "summary": "Phase-5 advanced orders + Phase-6.5 Interactive Chart Trading — full backend + frontend E2E verified. Backend: 19/19 new pytest cases pass (post_only crossing REJECTED with detail.rule=POST_ONLY + order recorded REJECTED; IOC & FOK non-marketable → CANCELLED; GTC non-marketable rests as WORKING; smart-validation blocks sell-stop above / buy-stop below mark, fat-finger >3x and <1/3, long-TP-below-entry, long-SL-above-entry; reduce_only without position and reduce_only same-side rejected; PATCH modify updates price on WORKING order; PATCH fat-finger blocked; malformed id → 404 not 500; cancel-all cancels multiple resting orders; reverse flattens long → opens equal SHORT; regression: MAX_NOTIONAL block + kill-switch 403). Frontend E2E on public preview URL: owner login → WS STREAMING → chart-toolbar renders with chart-qty/chart-buy/chart-sell/chart-cancelall/chart-oneclick; qty=0.1 + chart-buy → position-BTCUSD opens and chart-flatten/chart-reverse buttons appear; right-click canvas opens chart-context-menu showing @price, Buy/Sell Market, 'Set price in ticket', Close 25/50/75/100%, Reverse position, Cancel all; Close 50% reduces qty exactly to half (0.1 → 0.05 verified via /api/trading/positions); 'Set price in ticket' populates order-ticket price-input; chart-reverse flips long → short; chart-flatten closes position; resting GTC limit created via API stays WORKING and PATCH modify accepts new price; TIF buttons (tif-GTC/IOC/FOK) present, switching type to Limit reveals postonly-toggle.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "OrderTicket / Chart 'Set price in ticket'", "issues": ["Price populated from chart click is not rounded to symbol tick size (e.g. 64802.957177322074 in the limit-price input). Cosmetic UX only — API accepts it and backend fat-finger guard passes. Consider rounding onPickPrice to 2 decimals (or product tick) before setState."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_phase5_6.py",
+    "/app/test_reports/pytest/phase5_6.xml"
+  ],
+  "action_items": [
+    "(Nit) Round chart-picked prices to instrument tick size before writing to the order-ticket price input."
+  ],
+  "critical_code_review_comments": [
+    "trading_routes.reverse_position uses a synchronous flatten+open sequence with two independent DB inserts. If the second insert or fill_order fails after flattening, the user is left flat with no rollback. Consider wrapping in a try/except that re-opens the original side, or at least a compensating audit event on failure.",
+    "trading_routes.place_order (paper) computes fill_px against a possibly stale hub.price when the WS hub falls back to SIMULATED — the smart-validation, fat-finger and MAX_NOTIONAL checks then also use this simulated mark. Not a bug per se (documented SIMULATED fallback) but worth surfacing on the frontend that risk was evaluated against a simulated price when src=SIM.",
+    "PriceChart.jsx onPointerDown selects the nearest order line within 7px — with multiple close-priced resting orders this is ambiguous; consider adding a visual highlight on hover before drag.",
+    "PriceChart.jsx `onPickPrice` passes raw float from candle.coordinateToPrice; downstream OrderTicket uses String(presetPrice) which leaks full float precision to the input. Round to a sensible tick.",
+    "engine.fill_order does not verify order['status'] is still WORKING at fill time (race: two concurrent fills or a cancel-in-flight could double-fill). evaluate_symbol re-fetches, but the paper POST /orders path calls fill_order directly on the just-inserted doc — a rare race with the engine loop could double-settle. Consider atomic updateOne({_id, status:WORKING}, {$set:{status:FILLED}}) as the gate.",
+    "cancel_all does NOT touch bracket siblings by group_id — if a parent 'entry' is cancelled via cancel-all, its HELD tp/sl children remain HELD in the DB (dead rows). Consider cancelling by group_id or clearing HELD siblings when their entry is cancelled.",
+    "modify_order allows changing qty on a partially-filled order (status==PARTIAL) without checking that new qty >= filled_qty — could result in filled_qty > qty. Add: `if body.qty is not None and body.qty < o.get('filled_qty', 0): 400`.",
+    "OrderIn model: `tif` and mode are plain str — use Literal['GTC','IOC','FOK'] and Literal['paper','live'] so bad values 400 at Pydantic layer instead of silently passing through.",
+    "trading_routes.py is 461 lines — approaching the split threshold. Consider extracting _smart_validate, _run_risk_checks, and the bracket-order construction into separate modules (validation.py, risk.py) for maintainability."
+  ],
+  "updated_files": ["/app/backend/tests/test_phase5_6.py", "/app/test_reports/iteration_4.json"],
+  "success_rate": {"backend": "100% (19/19 new + regression MAX_NOTIONAL + KILL_SWITCH pass)", "frontend": "100% (chart toolbar, quick-trade, right-click menu, close-50%, set-price-in-ticket, reverse, flatten, resting order + PATCH modify, TIF + post-only visibility)"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026 for frontend. Backend uses freshly-registered p5_*@quantdesk.io throwaway users per module fixture to keep owner state clean.",
+  "seed_data_creation": "Backend test module leaves the throwaway user with a relaxed risk profile and no open positions/orders. Owner state on the preview: reset to relaxed risk (kill_switch=false) and BTCUSD flat + orders cancelled at test start; the frontend flow re-flattens BTCUSD at end. No leftover positions or resting orders.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run new phase-5/6 tests with: `pytest backend/tests/test_phase5_6.py -v` (parallel-safe under loadscope; each class is a scope). All tests use a per-module fresh registered user for isolation — do NOT reuse owner because kill-switch and risk-tightening tests would blow up other users' flows. Frontend interaction cookies are same-origin so evaluate() `fetch('/api/...')` works. Chart canvas testid=chart-canvas; right-click via `page.mouse.click(x,y,button='right')`. Drag-to-modify was not pointer-simulated (Playwright pointer events on a canvas that reads coordinateToPrice per pixel is flaky) — instead verified line rendering + PATCH modify API works, as the spec explicitly allows. Live Delta trading remains untestable (no vault keys).",
+  "rca of the issue": "N/A — no bugs found. Only one cosmetic nit (unrounded pick-price float in ticket input)."
+}

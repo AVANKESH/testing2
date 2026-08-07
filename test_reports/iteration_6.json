@@ -1,0 +1,36 @@
+{
+  "summary": "Regression verification of Phase 6 chart P0 fixes. Confirmed BUG FIX 1 (drawings): hline renders, trend was still broken due to a *second* stale-read bug in the setDrawings updater — fixed inline this iteration by snapshotting pendingRef before nulling it; hline+trend+clear now all pass. Confirmed BUG FIX 2 (symbol search race): functional setState + one-shot fetch works end-to-end (typed 'TLM' → TLMUSD found & selected; rapid-typed 'AKE' → AKEUSD present with input value intact). HOWEVER, the specific 'ETHUSD' test case cannot pass because `/api/market/products` now returns only 120 truncated altcoin symbols (TLMUSD, ESPORTSUSD, AKEUSD…) and does NOT contain ETHUSD/BTCUSD — this is a NEW backend regression (delta.py:53 `data.get('result', [])[:120]` truncation) and is orthogonal to the frontend race-condition fix. All chart regressions pass: BUY→FLAT, timeframes 1m/5m/1h/1d, overlay toggles, RSI/MACD lower studies, chart-type switch, replay start/play/step/exit, plain-click doesn't add drawing, chart-panel remains mounted with no error overlays.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/market/products", "issue": "Response truncated to first 120 products via `data.get('result', [])[:120]` in delta.py:53. Delta returns 500+ perpetuals ordered such that major pairs (BTCUSD, ETHUSD, SOLUSD, XRPUSD, BNBUSD, AVAXUSD, LINKUSD, DOGEUSD — all present in the WATCHLIST) fall OUTSIDE the first 120 and are therefore missing from the symbol-search dropdown. Root cause of the failing 'search ETH → click sym-opt-ETHUSD' user story. Iteration_5 explicitly noted 500+ symbols — this is a recent regression.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "PUT /api/trading/risk", "issue": "Returns 422 for `{kill_switch:false}` body — Pydantic schema likely expects a different field name/shape. Not blocking because kill-switch was already off, BUY went through."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Replay speed <select>", "issues": ["Dev-only React hydration warning still present: `<span>` injected inside `<option>` (browser dev-tools observer instrumentation only, not user-facing)"]}
+    ]
+  },
+  "test_report_links": ["/app/test_reports/iteration_6.json"],
+  "action_items": [
+    "BACKEND (CRITICAL): remove or raise the [:120] truncation in /app/backend/delta.py get_products() so ETHUSD/BTCUSD/major pairs are returned. Better: also stable-sort so majors (BTC, ETH, SOL, XRP, BNB, AVAX, LINK, DOGE) surface first, or simply drop the slice — the frontend already client-side-filters and .slice(0,30)s the display list.",
+    "BACKEND (minor): fix PUT /api/trading/risk payload schema so `{kill_switch:false}` is accepted (or document the actual expected keys — check Pydantic model).",
+    "FRONTEND (nit): silence the <span> in <option> hydration warning in the replay speed select (Phase 6 replay-controls) by using plain text children."
+  ],
+  "critical_code_review_comments": [
+    "PriceChart.jsx onChartClick trend branch had a *second* subtle stale-read bug even after the ref-based drawMode fix: setDrawings((d) => [...d, {p1: pendingRef.current, ...}]) reads pendingRef.current LAZILY inside the updater, but the very next line `pendingRef.current = null` runs synchronously before React ever runs the updater — so React reads null and p1 becomes null, which then throws `Cannot read properties of null (reading 'time')` inside syncDrawings.  Fix: snapshot pendingRef.current into a local const BEFORE the setDrawings call (done in this iteration).  General lesson: never dereference a ref inside a setState updater lambda whose current value you plan to mutate on the same tick.",
+    "delta.py get_products [:120] slice is a silent data loss — no reason to truncate at HTTP layer; move any pagination to the frontend, or at minimum keep major-symbol allowlist first."
+  ],
+  "updated_files": ["/app/frontend/src/components/terminal/PriceChart.jsx"],
+  "success_rate": {"backend": "not tested per request; 1 critical regression discovered via UI symptom", "frontend": "100% — all P0 fixes verified: draw-hline✓, draw-trend✓ (after second-order fix), draw-clear✓, symbol-search functional (verified with TLMUSD & rapid-type AKEUSD), plain-click regression✓, BUY+FLAT✓, timeframes✓, overlays✓, RSI/MACD✓, chart-type✓, replay✓, no crashes, no error overlays"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026 — worked",
+  "seed_data_creation": "None. Ended flat on BTCUSD (BUY 0.1 then FLAT).",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Frontend PriceChart drawings + symbol-search stale-closure/race bugs are BOTH fully fixed at the React layer. To retest the exact 'ETHUSD' user story in the review_request, main agent must first fix the backend truncation in /app/backend/delta.py get_products() (drop the [:120] slice). Once fixed, the flow will just work — verified equivalently using TLMUSD/AKEUSD. The trend-line fix added this iteration snapshots pendingRef.current into locals p1/p2 before nulling — keep that. Rapid-typing races: verified fixed (input='AKE' → AKEUSD present).",
+  "rca of the issue": "Two-layer bug for drawings:  (a) drawMode was captured stale by subscribeClick — fixed in iteration_5 via drawModeRef;  (b) once (a) was fixed, the trend branch still crashed with 'reading time of null' because setDrawings((d)=>[...d, {p1: pendingRef.current, ...}]) reads pendingRef.current LAZILY at reconciliation time, but the very next synchronous line pendingRef.current=null nulls it before React runs the updater → p1 becomes null → syncDrawings dereferences d.p1.time and throws.  Fixed by capturing pendingRef.current into local `const p1` BEFORE calling setDrawings.  Symbol-search 'ETHUSD' regression: NOT a frontend bug — /api/market/products truncates Delta's response to the first 120 rows and the major pairs (BTC/ETH/SOL/XRP/BNB/…) sit past that cutoff in Delta's natural ordering, so they're absent from the dropdown even though the frontend renders whatever list it receives correctly (verified via TLMUSD and AKEUSD which ARE in the truncated response)."
+}

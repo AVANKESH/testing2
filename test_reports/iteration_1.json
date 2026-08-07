@@ -1,0 +1,37 @@
+{
+  "summary": "Full backend (16/16 pytest) + frontend E2E passed for QuantDesk MVP. All auth (register/login/logout/wrong-pw), MFA (setup/enable/login-required/disable via pyotp), market data (products/ticker/orderbook/candles with source field, source=delta), paper trading (market buy FILLED, position with mark/uPnl, account, close via reduce_only, idempotent client_order_id -> 409), risk engine (MAX_NOTIONAL 400, MAX_LEVERAGE 400, KILL_SWITCH 403 blocks), vault (add/list/test-with-dummy/delete, secret never returned), and audit hash-chain all verified. Frontend terminal renders all 6 panels (chart/orderbook/trades/ticket/positions/watchlist), watchlist symbol switch updates chart header, paper market buy shows sonner toast + populates positions-panel, all 4 header dialogs open, kill-switch dialog shows blocking toast.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PriceChart (lightweight-charts)", "issue": "createChart was not passed localization.locale; library fell back to navigator.language which in this preview env is 'en-US@posix', throwing RangeError repeatedly on every axis label draw and triggering CRA dev-error overlay that blocked interactions. Added localization:{locale:'en-US'} to unblock testing. Real end-user browsers with a valid locale would probably not hit this, but the chart should always pass an explicit locale to be safe.", "selector": "[data-testid='chart-panel']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Consider adding a Playwright/Cypress smoke test in CI so the en-US@posix-style chart crash is caught earlier; the fix (localization.locale) has been applied by the tester and is already in /app/frontend/src/components/terminal/PriceChart.jsx."
+  ],
+  "critical_code_review_comments": [
+    "auth_routes.register hard-codes new user role='owner' — every self-registered account gets full owner privileges. If multi-tenant/role separation is intended, default role should be 'user' or 'trader' and 'owner' reserved for the seeded admin.",
+    "login_attempts brute-force lockout counter is never reset on a successful login for a *different* IP+email combo; also there's no unlock endpoint. Minor operational concern.",
+    "trading_routes place_order runs risk checks BEFORE idempotency check, so a duplicate submission that would violate risk fires an audit event and 400 instead of a clean 409. Consider reversing order (idempotency first).",
+    "vault_routes.list_keys returns secret_enc field-name filtering only; safe today but a serialize() helper that whitelists fields would be more defensive.",
+    "market_routes has no rate limiting; heavy polling from many users could hammer Delta upstream (only in-memory cache in delta.py mitigates this).",
+    "PriceChart should always set localization.locale explicitly (fixed) — never rely on navigator.language when running in containerised/headless envs."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py",
+    "/app/frontend/src/components/terminal/PriceChart.jsx"
+  ],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "100% (all critical flows)"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026 (seeded owner). Tests self-register throwaway users with @quantdesk.io addresses; note pydantic EmailStr rejects .test/.example TLDs.",
+  "seed_data_creation": "Tests create TEST_ prefixed vault key (deleted at end), throwaway users for MFA/risk/kill-switch isolation. Owner account may accumulate a few audit rows + a TEST_key key that gets deleted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend fully covered by /app/backend/tests/backend_test.py (pytest-xdist, 16 tests, all pass in ~8s). PriceChart requires explicit localization.locale to avoid en-US@posix RangeError in the preview container (fix already applied). Use pyotp for MFA. Do NOT test live-mode orders (no Delta keys). Cookies are httpOnly SameSite=None Secure=True — requests.Session handles them fine.",
+  "rca of the issue": "en-US@posix chart crash — Root cause: lightweight-charts v5 uses navigator.language as the default locale when Intl.DateTimeFormat formats axis labels; the preview pod's Playwright/Chromium was launched with LANG=en_US.POSIX which propagates to navigator.language as 'en-US@posix'. Intl considers this an invalid BCP-47 tag → RangeError on every draw → React error boundary/CRA overlay blocks UI. Reproduction: open terminal in a browser with navigator.language='en-US@posix'. Mitigation applied: pass localization:{locale:'en-US'} to createChart in PriceChart.jsx."
+}

@@ -1,0 +1,34 @@
+{
+  "summary": "E2E tested QuantDesk Broker Credential Vault UI enhancement (rotate + re-test + health badge). Login, open-vault, add key, re-test (fake key → Failed), rotate with new api_key+secret (masked updates, auto re-test → Failed, rotated_at recent, validation msg shown), security check (GET /api/vault/keys returns no secret_enc / no plaintext secret), and revoke cleanup all worked. Vault left empty for owner. No 500s, no page crash, terminal + dialog render correctly after login.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/vault/keys/{id}/test & /rotate", "issue": "last_test_msg is stored as a Python dict repr string: \"{'code': 'invalid_api_key'}\" instead of a proper JSON object or clean human string. UI shows literal Python quotes. Consider normalizing in delta.test_connectivity (return message as str, or json.dumps)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "VaultDialog key row", "issues": ["Validation message renders raw python-dict string ↳ {'code': 'invalid_api_key'} — cosmetic; source is backend last_test_msg format"]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "(Optional/minor) Normalize delta.test_connectivity error message to plain string or JSON so UI displays a clean 'invalid_api_key' instead of Python dict repr."
+  ],
+  "critical_code_review_comments": [
+    "vault_routes.rotate_key: good — re-encrypts, resets last_test_* to None, auto-runs test_connectivity, strips secret_enc from response. Safe.",
+    "list_keys strips secret_enc (verified via live GET response). No secret material leaks.",
+    "Frontend HealthBadge correctly maps last_test_ok true/false/null → Healthy/Failed/Untested with data-testid=key-health-{id}.",
+    "fmtAgo produces 'never' for null last_tested_at as expected."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026 (from review_request; auth worked first try)",
+  "seed_data_creation": "None — created 'QA Rotate' key during test and revoked it at end; owner vault confirmed empty.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Vault rotate+retest+health UI verified end-to-end. Only cosmetic follow-up: last_test_msg format is a python-dict-repr. All data-testids present and working: vault-dialog, vault-key-{id}, key-health-{id}, key-lasttest-{id}, key-testmsg-{id}, test-key-{id}, rotate-key-{id}, rotate-form-{id}, rotate-apikey-{id}, rotate-secret-{id}, rotate-submit-{id}, revoke-key-{id}.",
+  "rca of the issue": "N/A — no functional bug. Minor cosmetic: delta.test_connectivity likely returns/stores the raw error dict via str() conversion instead of extracting msg or json-serializing; surfaces as \"{'code': 'invalid_api_key'}\" in UI."
+}

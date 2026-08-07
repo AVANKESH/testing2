@@ -1,0 +1,35 @@
+{
+  "summary": "Phase 5 hardening regression: ran existing suite (28/29 pass) and new hardening suite (12/12 pass). All 3 hardenings verified: (1) Literal tif/mode returns 422 on invalid values; (2) modify qty guard rejects qty<=0 with rule VALIDATION and normal qty modify on a resting order succeeds; (3) GET /orders?status=WORKING filters to only WORKING, ?status=open returns all OPEN-state (WORKING/HELD etc), no-status returns <=150. Bracket cancel-all cascade verified: children cancelled after cancel-all.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "PATCH /api/trading/orders/{id}",
+        "issue": "test_modify_fat_finger_blocked in existing suite (test_phase5_6.py) is FAILING (pre-existing, unrelated to the 3 new hardenings). Root cause: fat-finger guard reads hub.price(symbol) which returns None when no WS subscribers have primed the hub cache; guard silently skipped so 5x-mark modify returns 200 instead of 400. Suggested fix: fall back to a fresh delta ticker fetch if hub cache is empty, OR document that fat-finger only applies when live market feed is active."
+      }
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_phase5_hardening.py",
+    "/app/test_reports/pytest/phase5_6_iter15.xml",
+    "/app/test_reports/pytest/phase5_hardening_iter15.xml"
+  ],
+  "action_items": [
+    "Fix test_modify_fat_finger_blocked pre-existing failure by making fat-finger guard resilient to empty hub cache (fall back to delta ticker fetch, or prime hub for BTCUSD at startup).",
+    "Note: 'modify qty below already-filled' rule is present in code (~line 356-358 of trading_routes.py) but not exercised by an actual partial-fill scenario in this run — a real PARTIAL is hard to stage in paper mode where markets fill fully. Consider a unit test that mongo-patches filled_qty then invokes the endpoint."
+  ],
+  "critical_code_review_comments": [
+    "trading_routes.py list_orders: `status.upper()` blindly accepts any string — a typo like 'workin' returns [] silently. Consider validating against a known set or 400ing.",
+    "ModifyIn.qty has no Pydantic constraint (unlike OrderIn.qty which uses Field(gt=0)). Server-side handler correctly rejects <=0 with 400 VALIDATION, so behavior is safe, but Field(gt=0) on ModifyIn.qty would 422 earlier and be more consistent.",
+    "modify_order fat-finger guard depends on hub.price cache which may be cold — see minor issue above."
+  ],
+  "updated_files": ["/app/backend/tests/test_phase5_hardening.py"],
+  "success_rate": {"backend": "97.6% (40/41 across both suites)", "frontend": "N/A (skipped)"},
+  "test_credentials": "throwaway p5h_* users registered via /api/auth/register",
+  "seed_data_creation": "None persistent; tests cancel-all at teardown. Owner account not touched.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "test_phase5_hardening.py covers the 3 hardenings (Literal tif/mode 422, modify qty guard, status filter) + bracket cancel-all cascade sanity. Combined with test_phase5_6.py this is the Phase 5 regression bundle. Pre-existing failure test_modify_fat_finger_blocked is a hub-cache priming issue, not a hardening regression.",
+  "rca of the issue": "test_modify_fat_finger_blocked failure: modify_order calls hub.price(symbol) which reads market_hub.latest dict populated only by active WS producer tasks. In test context (REST-only, no WS subscribers), latest['BTCUSD'] is empty → hub.price returns None → guard `if mark and ...` is skipped → modify with 5x mark price is accepted (200) instead of blocked (400). Reproduction: run test_phase5_6.py::TestModifyOrder::test_modify_fat_finger_blocked in isolation; observed 200. Mitigation: prime hub at startup for common symbols, OR fall back to `delta.get_ticker(symbol)` inside modify_order when hub.price is None."
+}

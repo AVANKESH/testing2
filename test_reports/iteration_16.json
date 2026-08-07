@@ -1,0 +1,37 @@
+{
+  "summary": "Multi-Exchange Manager migration (Step 1) regression: verified NO behavior change. New /api/market/exchanges endpoint works and reports delta with correct capabilities + default=delta. All market endpoints (products/ticker/orderbook/trades/candles) return identical unified shapes with and without the optional ?exchange=delta query, defaulting to delta. Products still returns majors-first with BTCUSD first (200+ symbols). Paper market BUY fills + creates position + flatten closes it — routes through the manager via the brokers facade. Vault add/list(masked)/test(fake key -> invalid)/revoke works via manager.test_connectivity. Terminal UI loads correctly with WS STREAMING pill, DELTA source, streaming L2 DOM, chart, watchlist, order entry — WS path via brokers facade -> manager is intact. Maintained suites: 62/62 pass (test_phase5_6, test_phase5_hardening, test_vault_health, test_vault_auth_livegate, test_risk_partial_update). New migration suite: 11/11 pass. Total 73/73.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Positions panel", "issues": ["Minor cosmetic: after a full flatten, a near-zero residual position row (qty 0.000) can linger visually until refresh. Not a regression from this refactor (observed pre-existing behavior). Consider filtering rows where abs(qty) < epsilon on the client."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_exchange_manager_migration.py",
+    "/app/test_reports/pytest/mgr_migration_iter16.xml",
+    "/app/test_reports/pytest/maintained_iter16.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "exchanges/manager.py::_call swallows all exceptions as transient and retries even on 4xx-like failures (e.g. bad symbol). For public GETs this is fine (small blast radius) but consider distinguishing 4xx (don't retry) vs 5xx/timeouts. Also note the manager wraps the plugin's original exception into ExchangeError(str(last)) — this hides the real HTTP status from callers; a status_code field on ExchangeError would help /api/market handlers return the right HTTP code instead of a generic 500.",
+    "exchanges/manager.py::_RateLimiter takes the lock for the entire wait when the bucket is empty (line 42 async with self._lock: ... await asyncio.sleep(wait)) — this serializes all concurrent callers behind one waiter. At 40 rps with generous headroom this is fine today, but under bursty load (e.g. multiple WS producers) it would create head-of-line blocking. Preferred pattern: compute wait under lock, release, then sleep.",
+    "exchanges/manager.py::place_order retries=0 is correct (never duplicate live orders). Good.",
+    "exchanges/registry.py: discover() runs once at import time. If a plugin fails to import (e.g. missing SDK) the app keeps booting with only successful plugins — good. Consider surfacing failures via a /api/health field so ops can see which plugins didn't load.",
+    "brokers.py facade is clean, but _AdapterProxy silently downgrades unknown code -> DEFAULT_CODE in get_adapter. This masks caller bugs (typo -> silent fallback to delta). Suggest raising 400 for unknown code from the market/exchange query param.",
+    "market_routes.py: no validation of `exchange` query param — any string is accepted and silently coerced to 'delta' by the facade. Recommend Pydantic Literal or 400 when exchange not in manager.codes().",
+    "unified.py::ticker sets mark_price = kw.get('mark_price') or price which is a falsy-guard bug: a legitimate mark_price of 0 would be replaced with price. Very unlikely for real markets, but 'or' vs 'is None' check is worth tightening."
+  ],
+  "updated_files": ["/app/backend/tests/test_exchange_manager_migration.py"],
+  "success_rate": {"backend": "100% (73/73 across new migration + 5 maintained suites)", "frontend": "100% (terminal smoke: WS STREAMING, DELTA source, chart, watchlist, DOM, order entry all render)"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026 (used only; owner left flat + kill_switch off + vault empty at end)",
+  "seed_data_creation": "Ephemeral: 1 fake vault key (TEST_mgr) created & deleted, 1 paper BTCUSD position opened & flattened within the same test. Verified owner flat post-run.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "test_exchange_manager_migration.py is the migration regression bundle for Step 1. Combine with the 5 maintained suites for full backend gate (73 tests, ~45s). When Step 2 adds a second exchange plugin, extend TestExchangesEndpoint to assert both codes appear and add per-exchange market-data shape tests. The response shape for /api/market/products is {source, products:[...]} not a bare list — encode that in future assertions. Fat-finger hub-cache priming issue from iteration_15 is still open but unrelated to this refactor.",
+  "rca of the issue": "N/A — no bugs found. Refactor is behavior-preserving."
+}

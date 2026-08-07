@@ -1,0 +1,28 @@
+{
+  "summary": "QuantDesk Phase 1 (advanced orders + engine) & Phase 2 (WebSocket streaming) fully verified. Backend: 28/28 pytest passing (16 regression + 12 new). New Phase-1/2 tests cover: brokers list (delta present), position-size calculator (qty=10/notional=1000/rr=3 exact), market fill, limit rests WORKING, stop_market sell-stop with trigger > price fills within ~2s via engine, trailing_stop rests WORKING with trail_anchor stamped after 1 loop, bracket entry FILLED with tp+sl transitioning HELD->WORKING, bracket OCO cancel-on-fill (TP marketable -> TP FILLED + SL CANCELLED), explicit OCO creates linked limit+stop_market, partial close (50% then 100%), auto-SL (auto=true creates reduce-only stop_market sell at ~1% below fill, side/type/reduce_only/trigger all verified), WebSocket wss connection with cookie auth receives snapshot + ticker containing price/mark_price. Frontend: 23/23 checks passed - WS STREAMING indicator, ob-imbalance (-52.5%), tape-cvd (+48k), all 6 order-type options (market/limit/stop_market/stop_limit/trailing_stop/oco) each revealing the correct dependent inputs, bracket toggle reveals tp/sl, one-click OFF shows confirm-order-btn step, paper market BUY through confirm flow appears in positions-panel with 25/50/100% scale-out buttons, all 5 header dialogs open (calc/vault/risk/security/audit) with calc-run producing calc-result 'Qty 10 / Notional $1,000 / RR 3R' and risk dialog exposing auto-sl-toggle + auto-sl-pct.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/backend/tests/test_phase2.py",
+    "/app/test_reports/pytest/phase2.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "trading_routes._run_risk_checks still runs BEFORE the idempotency check inside place_order — idempotency (409) check IS actually first now (good), but risk check runs before the live-mode branch which is fine.",
+    "engine._maybe_auto_sl inserts a raw dict directly (bypasses _new_order) — minor duplication risk; consider centralising order creation to avoid schema drift.",
+    "engine.evaluate_symbol iterates a live cursor while calling fill_order which mutates the orders collection; on high fill rate this could double-process. Consider fetching a snapshot list first.",
+    "trailing_stop trigger direction is wired to order.side but semantically a trailing stop protects a position — a sell trailing_stop expects long protection. Doc-comment or reject if side mismatches open position side.",
+    "OCO parent orders both inherit `qty` and `price/trigger_price` from the same OrderIn — the model requires BOTH price and trigger_price for OCO but Pydantic model doesn't enforce it (no validator). Consider adding a model_validator.",
+    "close_position uses hub.price OR delta ticker but doesn't respect the risk kill-switch (paper flatten while kill-switch engaged still succeeds). Acceptable, but document.",
+    "Owner account accumulated stale test positions (ETHUSD SHORT, SOLUSD LONG) from prior iterations; consider a `/api/trading/positions/flush?TEST_only=true` helper or teardown fixture in the seed script."
+  ],
+  "updated_files": ["/app/backend/tests/test_phase2.py"],
+  "success_rate": {"backend": "100% (28/28)", "frontend": "100% (23/23 checks)"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026 (as documented). Phase-2 tests self-register throwaway users to isolate risk_profiles + auto_sl toggles.",
+  "seed_data_creation": "Phase-2 tests create ~7 throwaway p2_*@quantdesk.io users, each with a $100k paper balance and a few paper orders. Not cleaned up (server-side registration cannot be un-done from tests) — same pattern as iteration_1.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend: `pytest /app/backend/tests/ -v` runs 28 tests in ~10s (uses pytest-xdist). WS test uses `websockets` lib with additional_headers=[('Cookie','access_token=...')] and a browser UA (public ingress may 403 raw python without UA). For engine-triggered orders, poll GET /api/trading/orders for up to 6s. Frontend: order-type is a shadcn Select — use get_by_role('option', name=..., exact=True) because 'Limit' matches 'Stop Limit'. Terminal route is `/` (not `/terminal`); wait_for_selector('[data-testid=\"ws-status\"]') instead of wait_for_url. Bracket toggle only shows tp/sl when type is market or limit. Owner has leftover ETH/SOL positions from prior runs — cosmetic only.",
+  "rca of the issue": "No bugs found in this iteration. Both phases pass end-to-end."
+}

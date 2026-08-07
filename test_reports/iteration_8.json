@@ -1,0 +1,21 @@
+{
+  "summary": "Verified backend bug fix for PUT /api/trading/risk partial update (was returning 422 pre-fix). Created 4 pytest tests, all passed against public REACT_APP_BACKEND_URL with owner credentials.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_risk_partial_update.py",
+    "/app/test_reports/pytest/risk_partial.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "trading_routes.py::kill_switch endpoint (line ~106-116) will KeyError if prev is None (new user without any risk_profile seeded). Safe today because server.py/auth_routes.py seed an initial profile on registration, but defensively handle prev=None by falling back to DEFAULT_RISK, mirroring what update_risk now does.",
+    "update_risk merges base with body.model_dump(exclude_none=True) — this means a client cannot explicitly clear an optional field to None; acceptable for current schema but worth documenting."
+  ],
+  "updated_files": ["/app/backend/tests/test_risk_partial_update.py"],
+  "success_rate": {"backend": "100%", "frontend": "n/a (skipped per request)"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026",
+  "seed_data_creation": "None (used existing owner account; risk_profiles collection accumulated new versioned docs, expected behaviour).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Partial risk update bug is fixed. Covered by /app/backend/tests/test_risk_partial_update.py (4 tests: full update, partial-merge preservation, kill-switch endpoint round-trip, and risk-check regression via /api/trading/orders using merged profile). Note: orders endpoint is /api/trading/orders (plural), not /order as the review PS said."
+}

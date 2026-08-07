@@ -1,0 +1,30 @@
+{
+  "summary": "Media/object-storage + Trade Journal feature verified end-to-end. 12/12 new backend tests passing (upload png/txt + reject .exe, list ordering, download exact bytes + Content-Type=image/png, cross-user 404, soft-delete removes from list & 404s download, journal create/list/stats/delete, exact 50% win-rate math on an isolated user with net_pnl=50, avg_r=0.5). Frontend E2E on real preview URL: owner login -> WS STREAMING -> open-journal button opens journal-dialog -> filled jr-symbol/jr-dir-long/jr-pnl/jr-tags/jr-notes -> set_input_files on jr-file-input attaches a real PNG (thumbnail rendered via mediaUrl <img src> with same-origin cookie) -> jr-save-btn creates entry, appears as jr-entry-* in History with tags + screenshot thumbnail, stats row updates (Win Rate 50%, Net P&L populated), jr-del-* removes it. Light regression: owner login sets access_token+refresh_token cookies, wrong-password=401, logout clears session, paper BTCUSD market buy fills with idempotency 409 on duplicate coid, position appears with mark_price/unrealized_pnl, close_position flattens.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_media_journal.py",
+    "/app/test_reports/pytest/media_journal.xml",
+    "/app/backend/tests/backend_test.py"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "media_routes.download uses ObjectId(file_id) without try/except — a malformed id string will raise InvalidId => uncaught 500. Wrap in try/except and return 404. Same for soft_delete and journal_routes.delete_entry.",
+    "storage.py uses blocking `requests` inside asyncio.to_thread — fine, but there is no retry on network flakes other than a 404 -> force reinit. Consider transient 5xx retry (1-2 attempts) since Emergent storage may occasionally 502.",
+    "media_routes.upload has no per-user quota — a single user could soft-delete-loop uploads indefinitely (no hard delete). Consider (a) daily upload count/byte cap and (b) hard-purge job for is_deleted=true older than N days.",
+    "MIME whitelist maps extension -> content_type but does NOT sniff magic bytes; a user can upload arbitrary bytes named .png. For non-owner-scoped viewing this is low-risk (cookie-scoped download), but consider python-magic sniff for defense-in-depth.",
+    "journal_routes.EntryIn: direction is free-text 'str' with default 'long' — no enum validator, so 'sideways' would be accepted. Use Literal['long','short'].",
+    "journal_routes stats: avg_r divides by len(entries) (includes entries where r_multiple is None -> treated as 0). Consider dividing only by count of entries with a non-null r_multiple, or renaming to `sum_r/count` to avoid confusion.",
+    "media_routes.list_media hard-caps at 200 with no pagination cursor — becomes a limit once heavy users accumulate files. Add `?before_id=` cursor.",
+    "Frontend JournalDialog: on save success, form.symbol is preserved but attached list is cleared — good. However, if user closes dialog mid-upload, in-flight uploads still complete and orphan files (no journal link). Consider cleaning up unattached uploads (or a UI 'draft' concept).",
+    "mediaUrl returns absolute URL that embeds REACT_APP_BACKEND_URL — works because browser sends cookies same-origin. Documented, good."
+  ],
+  "updated_files": ["/app/backend/tests/test_media_journal.py"],
+  "success_rate": {"backend": "100% (12/12 new + 6/6 regression)", "frontend": "100% (journal E2E full flow incl. upload, thumbnail, save, delete)"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026. Cross-user isolation test self-registers a throwaway media_*@quantdesk.io user; win-rate math test uses an isolated wr_*@quantdesk.io user.",
+  "seed_data_creation": "Owner has a couple of leftover journal entries from this and prior iterations (BTCUSD LONG 'breakout entry' etc). Cosmetic only; deletion works from UI.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "test_media_journal.py MUST be run without xdist (uses pytest.<attr> shared state): `pytest backend/tests/test_media_journal.py -o addopts=''`. All other test files still run in parallel (loadscope). Real PNG bytes are used (see _tiny_png()) — DO NOT swap for random bytes, the Emergent object store returns them verbatim and the exact-bytes assertion depends on it. Frontend: hidden jr-file-input requires page.set_input_files (not click). WS may report CONNECTING immediately after login; wait 1-2s for STREAMING. Downloads work in <img src> because backend sets Cache-Control: private, max-age=3600 and cookies are same-origin.",
+  "rca of the issue": "N/A — no bugs found. Feature works as designed."
+}

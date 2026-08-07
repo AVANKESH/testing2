@@ -1,0 +1,50 @@
+{
+  "summary": "Verified auth+MFA+Vault+paper→live fail-safe gates. 11/12 backend tests pass. Vault (AES-256-GCM envelope + masked listing + no secret leakage), MFA (TOTP setup/enable/disable + login gating), and live gates (400 no-key, 403 no-MFA, kill-switch risk gate) all work. CRITICAL BUG: brute-force lockout returns 500 instead of 429 on the 6th failed attempt due to tz-naive vs tz-aware datetime comparison in auth_routes.py:78 — silently breaks the anti-brute-force protection. Frontend Vault + Security dialogs load and expose data-testids as expected.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "POST /api/auth/login",
+        "issue": "Brute-force lockout is BROKEN. After 5 failed attempts a locked_until datetime is written to Mongo (naive UTC by default via Motor); the very next login raises `TypeError: can't compare offset-naive and offset-aware datetimes` at auth_routes.py:78 (`attempt['locked_until'] > datetime.now(timezone.utc)`) → 500. Observed sequence: [401,401,401,401,401,500] instead of [401,401,401,401,401,429]. Effective lockout NEVER triggers — attacker can keep hammering, each hit throws 500 but auth code is still executed above the check (verify_password still runs first). SECURITY IMPACT: brute-force protection is a no-op.",
+        "priority": "CRITICAL"
+      }
+    ],
+    "minor": [
+      {
+        "endpoint": "POST /api/auth/register",
+        "issue": "Response returns `user` object but includes `password_hash` (bcrypt) via serialize() — should be stripped from client responses (defense-in-depth). Not tested formally but visible in code path via serialize(doc)."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_vault_auth_livegate.py",
+    "/app/test_reports/pytest/vault_auth_livegate.xml"
+  ],
+  "action_items": [
+    "FIX auth_routes.py:78 tz-aware bug: normalize `attempt['locked_until']` to UTC-aware before compare, e.g. `lu = attempt['locked_until']; lu = lu.replace(tzinfo=timezone.utc) if lu.tzinfo is None else lu; if lu > datetime.now(timezone.utc): raise 429`. Same normalization should be applied anywhere Mongo datetimes are compared to `datetime.now(timezone.utc)`.",
+    "Consider stripping `password_hash` / `mfa_secret_enc` / `mfa_pending_enc` from serialize() output for user docs to avoid leaking hash/ciphertext to the client.",
+    "After fix, re-run tests/test_vault_auth_livegate.py — expect 12/12."
+  ],
+  "critical_code_review_comments": [
+    "auth_routes.py: tz-naive datetime comparison bug on `locked_until` — silent security regression, brute-force lockout ineffective (500 masks intent).",
+    "auth_routes.py: On mfa_required path, login_attempts are NOT reset until after mfa validated. Fine, but wrong-mfa 401 also does NOT increment counter (no update to login_attempts on `auth.mfa_failed`), so MFA can be brute-forced without lockout.",
+    "vault_routes.py: `serialize()` return of the create-key response spread `doc` including possibly `secret_enc` before pop — verified pop happens; good. But `test_key` decrypts secret in a request handler; consider a rate limit — currently unbounded test attempts allowed per user.",
+    "security.py: bcrypt `hash_password` uses default gensalt() rounds (12) — acceptable. AES-256-GCM envelope correct (12-byte nonce, associated_data=None). Consider adding `aad` bound to user_id / key_id to prevent envelope re-use across records.",
+    "trading_routes.py: order-of-operations for live gate is CORRECT — `_smart_validate` + `_run_risk_checks` run before the live-branch key/MFA check (verified by kill-switch test).",
+    "delta.py test_connectivity: returns safe (False, msg) tuple on any exception — no 500 leaks to caller. Good."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_vault_auth_livegate.py (new)"
+  ],
+  "success_rate": {"backend": "91.7% (11/12)", "frontend": "100% (smoke: login + vault dialog + security dialog render)"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026 (never locked). Throwaway users created dynamically as vaulttest+<uuid>@quantdesk.io / Passw0rd!23; MFA is disabled for these on cleanup path. Owner MFA was NOT touched.",
+  "seed_data_creation": "Multiple throwaway trader accounts (regtest+*, locktest+*, mfatest+*, vaulttest+*, livegate+*) with a $100k paper balance each. Kill-switch on livegate user was disarmed at end of that test. A locktest+* user is currently locked-out (test artifact) — will auto-expire in 15 min per LOCK_MINUTES.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "The tz-naive/aware comparison bug in auth_routes.py:78 needs a targeted fix; after fix, re-run `pytest backend/tests/test_vault_auth_livegate.py::TestAuth::test_login_success_and_wrong_password_and_lockout`. All other flows (MFA E2E, vault CRUD, secret persistence AES-256-GCM envelope, audit chain, paper-mode unaffected, live-mode 400/403/risk-gate) already pass. No real Delta API keys — live broker fills are a mock boundary and only the fail-safe gates plus test_connectivity failure path are validated (per request).",
+  "rca of the issue": "PyMongo/Motor (with default codec_options `tz_aware=False`) reads BSON UTC datetimes back as naive Python datetimes. auth_routes.py writes `locked_until` using tz-aware `datetime.now(timezone.utc)`, but on the next read it comes back naive. The comparison `naive > aware` raises TypeError inside FastAPI → 500. Reproduction: 5 wrong logins + 1 more from same IP+email → 6th response is 500, backend log shows `TypeError: can't compare offset-naive and offset-aware datetimes` at line 78. Mitigation: coerce to UTC-aware on read (`lu.replace(tzinfo=timezone.utc)` if `lu.tzinfo is None`) OR configure Motor with `tz_aware=True` in db.py (systemic fix; check other datetime compares first). Same latent risk exists anywhere else a Mongo datetime is compared to tz-aware now()."
+}

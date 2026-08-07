@@ -1,0 +1,135 @@
+{
+  "theme": "dark",
+  "archetype": "The Performance Pro (Elite Athleticism & Precision)",
+  "typography": {
+    "strategy": "Tech & Precision",
+    "headings": {
+      "family": "Chivo",
+      "weights": ["light", "bold", "black"],
+      "tracking": "tracking-tight"
+    },
+    "body_data": {
+      "family": "JetBrains Mono",
+      "weights": ["regular", "medium", "semibold"],
+      "notes": "Tabular lining and monospaced font is MANDATORY for Order Book, Trades Tape, and Account Balances to prevent horizontal jitter during rapid price updates."
+    },
+    "scale": {
+      "h1": "text-3xl sm:text-4xl",
+      "h2": "text-2xl sm:text-3xl",
+      "h3": "text-xl sm:text-2xl",
+      "h4": "text-lg sm:text-xl",
+      "body": "text-sm",
+      "labels_data": "text-xs"
+    },
+    "formatting": {
+      "overlines": "uppercase text-[10px] tracking-widest font-semibold text-slate-400"
+    }
+  },
+  "colors": {
+    "backgrounds": {
+      "app": "#0A0A0A",
+      "panel": "#121212",
+      "header": "#0F0F0F",
+      "glass": "rgba(18, 18, 18, 0.8)"
+    },
+    "borders": {
+      "default": "rgba(255, 255, 255, 0.1)",
+      "active": "rgba(255, 255, 255, 0.3)"
+    },
+    "accents": {
+      "buy_long": "#00E676",
+      "sell_short": "#FF3B30",
+      "info_volt": "#007AFF",
+      "warning": "#FF9F0A"
+    },
+    "text": {
+      "primary": "#FFFFFF",
+      "secondary": "#A1A1AA",
+      "muted": "#52525B"
+    },
+    "rules": [
+      "No generic full-screen gradients.",
+      "Use pure high-contrast colors for actionable trading signals (Buy=Green, Sell=Red).",
+      "Tint greys slightly with blue to avoid muddy appearance.",
+      "NEVER use transparent backgrounds over content (e.g. dropdowns must be solid #121212)."
+    ]
+  },
+  "visual_enhancers": {
+    "surfaces": "Grid Borders (The Technical Look). Expose the skeleton. Solid backgrounds with 1px subtle borders (border-border).",
+    "corners": "Sharp to subtle roundness (max 4px / rounded-sm) to maximize screen real estate and data density.",
+    "shadows": "Minimal ambient shadow. Rely on 1px borders and contrast for separation, not soft shadows.",
+    "glassmorphism": "Used only for floating tooltips or sticky contextual menus (backdrop-blur-xl bg-black/80 border border-white/10).",
+    "empty_states": "ASCII art or monospace stylized text for disconnected / no-data states."
+  },
+  "layouts": {
+    "pattern": "High Density Grid (Dashboards / Analytics) - The Bento Protocol Mode B",
+    "desktop": "grid-cols-12 gap-2. Chart gets col-span-8 row-span-4. Order Book gets col-span-2 row-span-4. Order Entry gets col-span-2 row-span-4.",
+    "mobile": "Mobile-first stack, tab-based navigation for different panels to avoid overwhelming the small screen.",
+    "spacing": "Tight padding (p-2, p-4) inside panels. Maximum data density.",
+    "header": "Solid background, fixed height, 1px bottom border. Contains layout toggles, connection status, workspace selector."
+  },
+  "components": {
+    "buttons": "Pill-shaped or sharp rectangular buttons. Buy/Sell buttons must be massive, high-contrast, and immediate.",
+    "tables": "Dense, text-xs or text-sm, border-collapse, hover states highlighting the entire row.",
+    "forms": "Order Entry ticket must use customized Shadcn Input, Select, and Tabs. No native inputs.",
+    "panels": "Resizable-feeling cards. Include a header with title, settings icon, and drag handle icon.",
+    "chart": "Use Recharts for equity curves, Lightweight Charts (or generic canvas placeholder) for candlesticks.",
+    "toast": "Use Sonner for trade executions and risk alerts. Positioned top-right or bottom-right."
+  },
+  "motion": {
+    "trading_actions": "Instantaneous feedback. Minimal delay. Micro-animations for button presses.",
+    "data_updates": "Flash background green/red briefly when order book rows update.",
+    "transitions": "Avoid layout shifting. Use opacity fade for tab switching."
+  },
+  "accessibility": {
+    "contrast": "Strict adherence to minimum 4.5:1 contrast for text.",
+    "color_blindness": "Provide setting or use shapes/icons alongside colors for Buy/Sell indicators (e.g., Up/Down arrows).",
+    "focus": "High-contrast focus rings (focus:ring-2 focus:ring-blue-500) for all inputs in the order ticket.",
+    "testing": "All interactive elements MUST include data-testid attribute (e.g., data-testid='buy-market-btn')."
+  },
+  "grids": {
+    "base": "display: grid",
+    "children": "Must be direct children of the grid container. Use h-full to stretch items."
+  },
+  "media": {
+    "icons": "Use Phosphor Icons (@phosphor-icons/react) for dense dashboards."
+  },
+  "3d_libraries": {
+    "usage": "Not recommended for main trading terminal. If showing network map or broker connections, use Visx or simple D3/Recharts."
+  },
+  "image_urls": [],
+  "component_path": {
+    "tabs": "/app/frontend/src/components/ui/tabs",
+    "table": "/app/frontend/src/components/ui/table",
+    "button": "/app/frontend/src/components/ui/button",
+    "input": "/app/frontend/src/components/ui/input",
+    "select": "/app/frontend/src/components/ui/select",
+    "sonner": "/app/frontend/src/components/ui/sonner"
+  },
+  "instructions_to_main_agent": [
+    "Install required fonts (Chivo and JetBrains Mono) via Google Fonts in index.html.",
+    "Install Phosphor Icons: yarn add @phosphor-icons/react.",
+    "Override default Shadcn styles to remove excessive border radius and soft shadows. Use sharp, technical borders.",
+    "Order Book (L2) must be optimized for performance. Use tabular numbers.",
+    "Ensure 'Chart' panel and 'Order Book' panel take up the majority of vertical space on desktop.",
+    "Never apply 'transition: all'. Explicitly state transition properties.",
+    "Build the dashboard shell with a fixed height (h-screen) and overflow hidden on body, allowing individual panels to scroll internally.",
+    "Implement 'data-testid' on all buttons, tabs, and form inputs."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "You tend to converge toward generic outputs. Avoid this: make creative, distinctive frontends that surprise and delight.",
+    "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients.",
+    "Don't make generic centered layouts. Use grid-based asymmetrical or densely structured bento layouts.",
+    "Create depth through layered design elements with z-index hierarchy.",
+    "Use glass-morphism effects with backdrop filters where appropriate, but prefer solid dark backgrounds for trading data.",
+    "You MUST NOT apply universal transition. Always add transitions for specific interactive elements.",
+    "You MUST NOT center align the app container. Do not add `.App { text-align: center; }`.",
+    "Always use modern button styles with interaction animations & color relevant to the app style.",
+    "NEVER use AI assistant Emoji characters like 🤖🧠💭💡🔮🎯 etc for icons.",
+    "Every interaction needs micro-animations - hover states, transitions, entrance animations. Static = dead.",
+    "Use 2-3x more spacing than feels comfortable for general UI, but for trading terminals, prioritize density and scanability.",
+    "Subtle grain textures, noise overlays, custom cursors, selection states, and loading animations separate good from extraordinary.",
+    "Prioritize using pre-existing components from src/components/ui. Create new components matching their style.",
+    "Use `sonner` for toast notifications."
+  ]
+}

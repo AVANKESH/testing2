@@ -1,0 +1,37 @@
+{
+  "summary": "Frontend-only retest for the previously-blocked ETHUSD symbol-search story plus a light chart regression pass. Backend fix (removing [:120] truncation on /api/market/products) is confirmed by UI: ETHUSD now appears in symbol search, is selectable, and re-keys the chart correctly. All P0 chart flows (drawings, buy/flatten) still work.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_results": {
+    "symbol_search_ETHUSD": {
+      "search_btn_opens": true,
+      "rapid_typing_E_T_H_no_stale_state": true,
+      "sym-opt-ETHUSD_appears": true,
+      "chart_rekeys_to_ETHUSD": true,
+      "candles_and_orderbook_update": "ETHUSD candles (~1916) and DOM L2 ladder (1,917.x levels) rendered; TIME & SALES streaming ETHUSD",
+      "switch_back_to_BTCUSD": true,
+      "BTCUSD_candles_restored": "BTCUSD ~64,914 with DOM ladder around 64,9xx"
+    },
+    "regression": {
+      "draw-hline_renders_line_in_drawings-svg": true,
+      "lines_in_svg_after_hline": 1,
+      "chart-buy(0.1)_then_chart-flatten": true,
+      "flatten_toast_observed": "'Closed 100% BTCUSD' toast visible"
+    }
+  },
+  "console_noise": ["Two 401s at initial page load (pre-login /api/auth/me style), disappear after login - not a regression", "WS closed-before-open warning on first connect - benign, WS then streams (WS STREAMING indicator shown)"],
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [],
+  "updated_files": [],
+  "success_rate": {"frontend": "100%"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026",
+  "seed_data_creation": "",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Phase 6 chart is fully green now. ETHUSD symbol-search flow verified end-to-end after backend removed the /api/market/products [:120] truncation. Draw tools and chart buy/flatten regressions clean."
+}
