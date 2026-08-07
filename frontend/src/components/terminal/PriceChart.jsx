@@ -3,6 +3,7 @@ import {
   createChart, CandlestickSeries, BarSeries, LineSeries, AreaSeries, HistogramSeries,
 } from "lightweight-charts";
 import { api } from "@/lib/api";
+import { useExchange } from "@/context/ExchangeContext";
 import { fmtPrice, fmt } from "@/lib/format";
 import { toast } from "sonner";
 import * as ind from "@/lib/indicators";
@@ -42,6 +43,7 @@ export default function PriceChart({
   posRef.current = positions; ordersRef.current = orders;
 
   const prefs = loadPrefs();
+  const { exchange } = useExchange();
   const [res, setRes] = useState(prefs.res || "5m");
   const [chartType, setChartType] = useState(prefs.chartType || "candles");
   const [overlays, setOverlays] = useState(prefs.overlays || { ema9: true, ema21: false, sma50: false, bb: false, vwap: true });
@@ -142,7 +144,7 @@ export default function PriceChart({
     load();
     const id = setInterval(() => { if (!replayRef.current.on) load(); }, 8000);
     return () => { alive = false; clearInterval(id); };
-  }, [symbol, res]); // eslint-disable-line
+  }, [symbol, res, exchange]); // eslint-disable-line
 
   // ---- indicators ----
   const drawIndicators = useCallback(() => {
@@ -315,7 +317,9 @@ export default function PriceChart({
   const quick = (side) => onQuickTrade?.(side, Number(qty));
 
   const doSearch = (q) => setSearch((s) => ({ ...(s || {}), q }));
-  // fetch products once when the search panel opens; typing only filters client-side
+  // fetch products once when the search panel opens; typing only filters client-side.
+  // reset the cached list when the exchange changes so search reflects the active venue.
+  useEffect(() => { setSearch((s) => (s && s.list ? { ...s, list: null } : s)); }, [exchange]); // eslint-disable-line
   useEffect(() => {
     if (!search || search.list) return;
     let alive = true;
@@ -326,7 +330,7 @@ export default function PriceChart({
       } catch {}
     })();
     return () => { alive = false; };
-  }, [!!search, search?.list]); // eslint-disable-line
+  }, [!!search, search?.list, exchange]); // eslint-disable-line
   const filtered = (search?.list || []).filter((s) => s.includes((search?.q || "").toUpperCase())).slice(0, 30);
 
   return (

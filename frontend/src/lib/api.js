@@ -4,6 +4,12 @@ const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
 const http = axios.create({ baseURL: API, withCredentials: true });
 
+// ---- active exchange (module-level so REST market calls follow the selector) ----
+let _exchange = "delta";
+export function setApiExchange(code) { _exchange = code || "delta"; }
+export function getApiExchange() { return _exchange; }
+const exq = (extra) => `exchange=${encodeURIComponent(_exchange)}${extra ? `&${extra}` : ""}`;
+
 export function errMsg(detail, fallback = "Something went wrong.") {
   if (detail == null) return fallback;
   if (typeof detail === "string") return detail;
@@ -22,11 +28,12 @@ export const api = {
   mfaEnable: (code) => http.post("/auth/mfa/enable", { code }),
   mfaDisable: (code) => http.post("/auth/mfa/disable", { code }),
 
-  products: () => http.get("/market/products"),
-  ticker: (s) => http.get(`/market/ticker/${s}`),
-  orderbook: (s) => http.get(`/market/orderbook/${s}?depth=14`),
-  trades: (s) => http.get(`/market/trades/${s}?limit=30`),
-  candles: (s, res) => http.get(`/market/candles/${s}?resolution=${res}&count=250`),
+  exchanges: () => http.get("/market/exchanges"),
+  products: () => http.get(`/market/products?${exq()}`),
+  ticker: (s) => http.get(`/market/ticker/${s}?${exq()}`),
+  orderbook: (s) => http.get(`/market/orderbook/${s}?${exq("depth=14")}`),
+  trades: (s) => http.get(`/market/trades/${s}?${exq("limit=30")}`),
+  candles: (s, res) => http.get(`/market/candles/${s}?${exq(`resolution=${res}&count=250`)}`),
 
   placeOrder: (payload) => http.post("/trading/orders", payload),
   orders: (status) => http.get(`/trading/orders${status ? `?status=${status}` : ""}`),

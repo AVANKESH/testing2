@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { MarketStreamProvider, useMarketData } from "@/context/MarketStream";
+import { ExchangeProvider } from "@/context/ExchangeContext";
 import { api } from "@/lib/api";
 import { fmtUsd, fmt, fmtPrice, signColor } from "@/lib/format";
 import { toast } from "sonner";
 import Watchlist from "@/components/terminal/Watchlist";
+import ExchangeBar from "@/components/terminal/ExchangeBar";
 import PriceChart from "@/components/terminal/PriceChart";
 import OrderBook from "@/components/terminal/OrderBook";
 import TradesTape from "@/components/terminal/TradesTape";
@@ -14,7 +16,7 @@ import { VaultDialog, RiskDialog, SecurityDialog, AuditDialog, CalcDialog } from
 import JournalDialog from "@/components/terminal/JournalDialog";
 import SecurityStrip from "@/components/terminal/SecurityStrip";
 import {
-  ChartLineUp, Vault, ShieldCheck, Warning, ClipboardText, SignOut, Calculator, Broadcast, WifiSlash, Notebook,
+  ChartLineUp, Vault, ShieldCheck, Warning, ClipboardText, SignOut, Calculator, Notebook,
 } from "@phosphor-icons/react";
 
 function Stat({ label, value, cls = "text-white" }) {
@@ -40,7 +42,6 @@ function TerminalInner() {
 
   const md = useMarketData(symbol);
   const ticker = md.ticker;
-  const connected = !!ticker;
 
   const refreshAccount = useCallback(async () => {
     try {
@@ -89,17 +90,7 @@ function TerminalInner() {
             </div>
             <span className="font-black tracking-tight text-sm hidden sm:inline">QUANTDESK</span>
           </div>
-          <div className="flex items-center gap-1.5 mono text-[11px]">
-            {connected ? (
-              <span className="flex items-center gap-1.5 text-buy" data-testid="ws-status">
-                <Broadcast size={12} weight="fill" className="animate-pulse" />WS STREAMING
-              </span>
-            ) : (
-              <span className="flex items-center gap-1.5 text-warn" data-testid="ws-status">
-                <WifiSlash size={12} />CONNECTING
-              </span>
-            )}
-          </div>
+          <ExchangeBar dataSource={ticker?.source} />
         </div>
 
         <div className="flex items-center gap-3">
@@ -169,8 +160,10 @@ function TerminalInner() {
 
 export default function Terminal() {
   return (
-    <MarketStreamProvider>
-      <TerminalInner />
-    </MarketStreamProvider>
+    <ExchangeProvider>
+      <MarketStreamProvider>
+        <TerminalInner />
+      </MarketStreamProvider>
+    </ExchangeProvider>
   );
 }

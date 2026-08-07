@@ -1,0 +1,25 @@
+{
+  "summary": "Frontend-only milestone testing of Exchange Selector (Delta <-> Bybit) on QuantDesk terminal. All acceptance criteria pass: header selector defaults to DELTA, dropdown lists exactly delta+bybit, switching to Bybit updates label/DATA pill to SIM, chart SRC to SIM, watchlist prices change (delta 64,949.9 vs bybit 65,890.4) with NO page reload (0 additional navigation events), switching back restores DELTA/LIVE. WS/REST/DATA status pills render and update (WS ~30-78ms, REST 48-216ms, DATA LIVE/SIM). Regression flows intact: candles chart, orderbook-panel, trades-panel, security-strip, watchlist symbol switch, paper BUY 0.01 BTCUSD placed successfully and position appeared in Positions panel (verified via /api/trading/positions), header nav dialogs (Calc/Journal/Vault/Risk/Security/Audit) all open. Cleanup done: position closed via 100% scale-out and cancel-all POST, final positions=[]. Note: first run showed WS 'down' due to insufficient wait time after login; retrying with 6s wait shows WS connected normally.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "MINOR/OPTIONAL: Add data-testid to close-position and flatten buttons in Positions panel (currently must use fuzzy '100%' text match). Suggested: data-testid='close-position-{symbol}', data-testid='scale-out-{pct}-{symbol}'.",
+    "MINOR/OPTIONAL: The DATA pill briefly shows '—' during the first ~3-5s after landing on Terminal (before first WS ticker arrives). Consider seeding dataSource from a REST /market/ticker call so pill immediately reads LIVE/SIM."
+  ],
+  "critical_code_review_comments": [
+    "ExchangeBar/MarketStream: WS reconnect backoff on auth failure (401->close before establish) is silent from the pill's perspective. The pill correctly shows 'down' during that window, but there is no user-visible reason. Not blocking, but consider a tooltip explanation.",
+    "MarketStream ping/pong latency is measured only after first pong (5s cadence). Initial pill shows 'live' until first ping which is fine."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (skipped)", "frontend": "100%"},
+  "test_credentials": "owner@quantdesk.io / QuantDesk!2026 (seeded owner) - used successfully",
+  "seed_data_creation": "none. Placed & fully closed a 0.01 BTCUSD paper LONG during regression; cancel-all confirmed 0 resting orders; positions API returns [] after cleanup.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Milestone (Exchange Selector) is functionally complete and green. WS requires a few seconds post-login to connect; wait >=5s after selector appears before asserting DATA pill or watchlist prices. Bybit shows SIM prices (bybit-sim) by design due to pod geo-block, this is expected. Regression paper-trade flow verified end-to-end. Existing 99-test backend pytest suite is unchanged."
+}
